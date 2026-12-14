@@ -961,6 +961,26 @@ def test_quoted_operator_scalar_stays_literal(operator: str) -> None:
     assert emit_value(value) == value
 
 
+def test_quoted_operator_nested_values_preserve_quotes() -> None:
+    """GH#571: preserve per-element quote provenance in lists and inline maps."""
+    source = (
+        "===TEST===\n"
+        'FLAT::["A→B",B→C]\n'
+        'MULTI::["A→B",C∧D,"E⇌F"]\n'
+        'NESTED::[["A→B"]]\n'
+        'MAPPED::[QUOTED::"A→B",BARE::C→D]\n'
+        "===END===\n"
+    )
+    emitted = emit(parse(source))
+    assert 'FLAT::["A→B",B→C]' in emitted
+    assert 'MULTI::[\n  "A→B",\n  C∧D,\n  "E⇌F"\n]' in emitted
+    assert 'NESTED::[\n  ["A→B"]\n]' in emitted
+    assert 'MAPPED::[\n  QUOTED::"A→B",\n  BARE::C→D\n]' in emitted
+    assert emit(parse(emitted)) == emitted
+    assert emit_value(InlineMap(pairs={"K": "A→B"}, value_was_quoted={"K": True})) == '[K::"A→B"]'
+    assert emit_value(InlineMap(pairs={"K": "A→B"}, value_was_quoted={"K": False})) == "[K::A→B]"
+
+
 class TestBug301UnicodeOperators:
     """GH#301: bare expressions with defined operators stay bare (§3b::QUOTING_RULES)."""
 

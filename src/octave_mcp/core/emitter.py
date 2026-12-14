@@ -280,8 +280,13 @@ def _emit_multiline_list(value: ListValue, indent: int = 0) -> str:
     child_indent_str = "  " * (indent + 1)
     close_indent_str = "  " * indent
 
+    item_was_quoted = (
+        value.item_was_quoted
+        if value.item_was_quoted is not None and len(value.item_was_quoted) == len(value.items)
+        else None
+    )
     parts: list[str] = []
-    for item in value.items:
+    for idx, item in enumerate(value.items):
         if is_absent(item):
             continue
         if isinstance(item, InlineMap):
@@ -291,7 +296,8 @@ def _emit_multiline_list(value: ListValue, indent: int = 0) -> str:
             for k, v in item.pairs.items():
                 if is_absent(v):
                     continue
-                v_str = emit_value(v, indent + 1)
+                v_quoted = item.value_was_quoted.get(k) if item.value_was_quoted is not None else None
+                v_str = emit_value(v, indent + 1, was_quoted=v_quoted)
                 # GH#310: Force-quote PATTERN/REGEX values in inline-map (I1)
                 v_str = _force_quote_inline_map_value(k, v_str, v)
                 inline_pairs.append(f"{k}::{v_str}")
@@ -301,7 +307,8 @@ def _emit_multiline_list(value: ListValue, indent: int = 0) -> str:
             if inline_pairs:
                 parts.append(",".join(inline_pairs))
         else:
-            parts.append(emit_value(item, indent + 1))
+            item_quoted = item_was_quoted[idx] if item_was_quoted is not None else None
+            parts.append(emit_value(item, indent + 1, was_quoted=item_quoted))
 
     # GH#267 fix: if all items were filtered (Absent), return empty array
     if not parts:
@@ -332,8 +339,8 @@ def emit_value(value: Any, indent: int = 0, was_quoted: bool | None = None) -> s
         value: The AST value to emit.
         indent: Current indentation level (used for multi-line arrays).
         was_quoted: Source-quoting provenance for the value (parser-
-            populated on Assignment; None for programmatic constructions
-            or recursive descent into nested value types).
+            populated on Assignment, ListValue items, and InlineMap
+            values; None for programmatic constructions).
 
     Raises:
         ValueError: If passed an Absent value directly. This catches
@@ -363,14 +370,20 @@ def emit_value(value: Any, indent: int = 0, was_quoted: bool | None = None) -> s
         if _needs_multiline(value):
             return _emit_multiline_list(value, indent)
         # Simple flat array: single-line emission
+        item_was_quoted = (
+            value.item_was_quoted
+            if value.item_was_quoted is not None and len(value.item_was_quoted) == len(value.items)
+            else None
+        )
         parts: list[str] = []
-        for item in value.items:
+        for idx, item in enumerate(value.items):
             if is_absent(item):
                 continue
             # GH#267: Skip all-Absent InlineMaps (same guard as multi-line path)
             if isinstance(item, InlineMap) and not any(not is_absent(v) for v in item.pairs.values()):
                 continue
-            parts.append(emit_value(item, indent))
+            item_quoted = item_was_quoted[idx] if item_was_quoted is not None else None
+            parts.append(emit_value(item, indent, was_quoted=item_quoted))
         return f"[{','.join(parts)}]"
     elif isinstance(value, InlineMap):
         # I2: Filter out pairs with Absent values before emission
@@ -379,7 +392,8 @@ def emit_value(value: Any, indent: int = 0, was_quoted: bool | None = None) -> s
         for k, v in value.pairs.items():
             if is_absent(v):
                 continue
-            v_str = emit_value(v, indent)
+            v_quoted = value.value_was_quoted.get(k) if value.value_was_quoted is not None else None
+            v_str = emit_value(v, indent, was_quoted=v_quoted)
             # GH#310: Force-quote PATTERN/REGEX values in inline-map (I1)
             v_str = _force_quote_inline_map_value(k, v_str, v)
             pairs.append(f"{k}::{v_str}")
