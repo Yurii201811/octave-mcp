@@ -949,13 +949,20 @@ class TestBug300MultiArgAnnotation:
         assert not needs_quotes("FOO<>")
 
 
-class TestBug301UnicodeOperators:
-    """GH#301: Values with Unicode semantic operators must NOT be quoted.
+@pytest.mark.parametrize("operator", ["∧", "→", "⊕", "⧺", "⇌", "∨", "@"])
+def test_quoted_operator_scalar_stays_literal(operator: str) -> None:
+    """GH#571: stripping quotes can turn literal text into expression syntax."""
+    value = f"a{operator}b{operator}c"
+    line = f'CHAIN::"{value}"'
+    emitted = emit(parse(f"===TEST===\n{line}\n===END===\n"))
+    assert line in emitted.splitlines()
+    assert emit(parse(emitted)) == emitted
+    assert emit_value(value, was_quoted=False) == value
+    assert emit_value(value) == value
 
-    The spec (section 3b::QUOTING_RULES) exempts defined operators in expressions.
-    Unicode operators like A->B, X|Y, P&Q normalize to their Unicode forms
-    and should NOT be quoted. The emitter's needs_quotes() is ASCII-only.
-    """
+
+class TestBug301UnicodeOperators:
+    """GH#301: bare expressions with defined operators stay bare (§3b::QUOTING_RULES)."""
 
     def test_synthesis_operator_not_quoted(self):
         """Value with synthesis operator should not be quoted."""

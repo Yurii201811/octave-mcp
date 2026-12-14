@@ -144,28 +144,10 @@ def _sort_children_by_key(children: list[Any]) -> list[Any]:
 def needs_quotes(value: Any, was_quoted: bool | None = None) -> bool:
     """Check if a string value needs quotes.
 
-    ADR-0006 SR1-T1 Step 5 §4.5 G2: ``was_quoted`` is the source-quoting
-    provenance recorded by the parser at Assignment construction. It is
-    threaded through here so future audit-logging steps (Step 3) can
-    consult the same decision rule the emitter uses.
-
-    Decision rule (this PR preserves CURRENT canonical output — Step 3
-    will log the dequoting choice via ``tier_normalize.log_repair``):
-
-    * ``was_quoted is True``  → preserve quotes UNLESS dequoting is
-      type-safe (shape predicate matches). HO directive: identifier-
-      shaped strings still dequote ("TYPE::SPEC" canonical preference)
-      so the 10 strict-xfails REMAIN xfailed at this PR.
-    * ``was_quoted is False`` → identical to current behaviour (shape
-      predicate decides).
-    * ``was_quoted is None``  → no source provenance (programmatic
-      construction); shape predicate decides. This is NOT a fallback
-      for a deleted regex; the shape predicate is the canonical helper.
-
-    Behavioural invariant: for every fixture parsed at main HEAD
-    6adf13a, ``needs_quotes(value, was_quoted=<parser_signal>)`` returns
-    the same boolean it returned at HEAD. This guarantees canonical
-    output is byte-identical to baseline (smoke-test parity check).
+    The parser records source quoting on each Assignment (ADR-0006 §4.5 G2).
+    Preserve quotes around expression-shaped strings so the parser reads
+    their operators as literal text. Plain identifiers still dequote.
+    Bare and programmatically constructed values use the shape rules.
     """
     if not isinstance(value, str):
         return False
@@ -194,9 +176,9 @@ def needs_quotes(value: Any, was_quoted: bool | None = None) -> bool:
     if is_annotation_shape(value):
         return False
 
-    # GH#301: Expression values with Unicode operators don't need quotes (§3b)
+    # GH#301, GH#571: distinguish a literal such as "A→B" from the expression A→B.
     if is_expression_shape(value):
-        return False
+        return was_quoted is True
 
     # If it's not a valid identifier, it needs quotes
     # This covers:
@@ -345,13 +327,6 @@ def emit_value(value: Any, indent: int = 0, was_quoted: bool | None = None) -> s
     GH#267: Multi-line emission for structured arrays.
     Arrays containing KEY::VALUE pairs or nested arrays emit multi-line
     with 2-space indentation. Simple flat arrays remain single-line.
-
-    ADR-0006 SR1-T1 Step 5 §4.5 G2: ``was_quoted`` carries the source-
-    quoting provenance from the parser. Threaded into ``needs_quotes``
-    so Step 3 can wire a single ``tier_normalize.log_repair`` call at
-    this seam. Current PR preserves canonical output (HO directive:
-    10 strict-xfails REMAIN xfailed). For value types other than ``str``
-    the parameter has no effect.
 
     Args:
         value: The AST value to emit.
@@ -513,9 +488,6 @@ def emit_assignment(assignment: Assignment, indent: int = 0, format_options: For
         lines.append(f"{indent_str}{lzv.fence_marker}")
         return "\n".join(lines)
 
-    # ADR-0006 SR1-T1 Step 5 §4.5 G2: thread the parser-recorded source-
-    # quoting provenance into emit_value. Behaviour preserved at this
-    # PR — Step 3 will wire tier_normalize.log_repair at the same seam.
     value_str = emit_value(assignment.value, indent, was_quoted=assignment.was_quoted)
 
     # GH#310: PATTERN/REGEX values must always be quoted for lexical matching fidelity (I1).

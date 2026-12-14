@@ -56,8 +56,8 @@ if TYPE_CHECKING:
 #
 # The emitter's decision rule (see ``emitter.needs_quotes``):
 #
-# * ``was_quoted is True``  → preserve quotes UNLESS dequoting is
-#   type-safe (i.e. shape predicate matches). The Step-5 canonical
+# * ``was_quoted is True``  → preserve quotes around expression-shaped
+#   literals so operators stay inside the string. The Step-5 canonical
 #   preference is to dequote identifier-shaped strings even when
 #   ``was_quoted=True``; Step 3 will log that decision via
 #   ``tier_normalize.log_repair`` (per HO directive — the canonical
