@@ -981,6 +981,46 @@ def test_quoted_operator_nested_values_preserve_quotes() -> None:
     assert emit_value(InlineMap(pairs={"K": "A→B"}, value_was_quoted={"K": False})) == "[K::A→B]"
 
 
+def test_value_type_positional_spans_do_not_collide_with_quote_provenance() -> None:
+    """GH#571: positional span constructors stay compatible after adding provenance fields."""
+    lv = ListValue(["A→B"], None, 10, 17)
+    assert lv.start_byte == 10
+    assert lv.end_byte == 17
+    assert lv.item_was_quoted is None
+    assert emit_value(lv) == "[A→B]"
+
+    im = InlineMap({"K": "A→B"}, 20, 30)
+    assert im.start_byte == 20
+    assert im.end_byte == 30
+    assert im.value_was_quoted is None
+    assert emit_value(im) == "[K::A→B]"
+
+
+def test_array_append_and_prepend_preserve_existing_item_quote_provenance() -> None:
+    """GH#571: APPEND/PREPEND keeps parsed item_was_quoted for existing list entries."""
+    from octave_mcp.mcp.write_mutation import _apply_array_op_inplace
+
+    doc_append = parse('===TEST===\nITEMS::["A→B"]\n===END===\n')
+    assignment_append = doc_append.sections[0]
+    assert isinstance(assignment_append, Assignment)
+    _apply_array_op_inplace(assignment_append, "APPEND", "C→D")
+    assert isinstance(assignment_append.value, ListValue)
+    assert assignment_append.value.item_was_quoted == [True, False]
+    emitted_append = emit(doc_append)
+    assert 'ITEMS::["A→B",C→D]' in emitted_append
+    assert emit(parse(emitted_append)) == emitted_append
+
+    doc_prepend = parse('===TEST===\nITEMS::["A→B"]\n===END===\n')
+    assignment_prepend = doc_prepend.sections[0]
+    assert isinstance(assignment_prepend, Assignment)
+    _apply_array_op_inplace(assignment_prepend, "PREPEND", ["C→D", "E∧F"])
+    assert isinstance(assignment_prepend.value, ListValue)
+    assert assignment_prepend.value.item_was_quoted == [False, False, True]
+    emitted_prepend = emit(doc_prepend)
+    assert 'ITEMS::[\n  C→D,\n  E∧F,\n  "A→B"\n]' in emitted_prepend
+    assert emit(parse(emitted_prepend)) == emitted_prepend
+
+
 class TestBug301UnicodeOperators:
     """GH#301: bare expressions with defined operators stay bare (§3b::QUOTING_RULES)."""
 

@@ -419,10 +419,10 @@ class ListValue:
 
     items: list[Any] = field(default_factory=list)
     tokens: list[Any] | None = None  # Gap_2: Token slice for fidelity reconstruction
-    item_was_quoted: list[bool] | None = None
     # ADR-0006 SR2-T2 (GH#377): byte range for value-type spans.
     start_byte: int | None = None
     end_byte: int | None = None
+    item_was_quoted: list[bool] | None = field(default=None, kw_only=True)
 
 
 @dataclass
@@ -433,10 +433,10 @@ class InlineMap:
     """
 
     pairs: dict[str, Any] = field(default_factory=dict)
-    value_was_quoted: dict[str, bool] | None = None
     # ADR-0006 SR2-T2 (GH#377): byte range for value-type spans.
     start_byte: int | None = None
     end_byte: int | None = None
+    value_was_quoted: dict[str, bool] | None = field(default=None, kw_only=True)
 
 
 @dataclass
